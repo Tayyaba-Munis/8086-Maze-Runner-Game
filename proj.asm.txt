@@ -1,0 +1,2222 @@
+[org 0x0100]
+jmp Start
+
+; Constants
+GRID_SIZE      equ  20                  
+TOTAL_CELLS    equ  GRID_SIZE * GRID_SIZE 
+TOTAL_MAZES    dw  10
+
+; Variables
+current_row    dw  0
+current_col    dw  0
+high_score     dw  0
+score          dw  0
+sp_mode_count  dw  1
+sp_mode_timer  dw  10
+
+; Messages to Print
+manual1        db  'You got 60 Seconds!'
+manual         db  'Use WASD to navigate and press Space to toggle Superman Mode.'
+menu           db  'Press Enter to Start'
+menu1          db  'Press Escape to Exit'
+menu2          db  'Press Enter to Restart'
+pause_msg      db  ' Game Paused. '
+credits_msg    db  'Credits:'
+credits_msg1   db  'Pookie Developers:'
+Dev1_name      db  'Abdul Hayee'
+Dev2_name      db  'Tayyaba Taqi'
+enemy_msg      db  'Enemy :'
+guide_msg1     db  216, 216, ': -10'
+keys_msg       db  'Keys :'
+guide_msg2     db  0x3F, 0x3F, ': +8'
+guide_msg4     db  244, 244, ': +5'
+weapons_msg    db  'weapons :'
+guide_msg3     db  192, 192, ': +3'
+score_message  db  ' Score: '
+won_message    db  ' You Won the Pi!! '
+game_name      db  'The Maze Runner'
+time_message   db  'Time Elapsed: '
+time_str       db  '00:00'                ; Format: "MM:SS"
+score_buffer   db  '0000'
+game_over_msg  db  ' GAME OVER! '
+sp_msg1        db  'Superman Mode:'
+sp_msg2        db  'Activated:'
+sp_timerPrint  db  '00:00'
+To_remove1     db  '     '
+To_remove2     db  '          '
+
+
+; Keys/Enemies/Weapons Row Spawn Positions
+key_row  db  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 
+key_rowSize  dw  18
+; keys/Enemies/Weapons Column Spawn Positions
+key_col  db  22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56
+key_colSize  dw  18
+
+; Store Random Generated Number
+randNum  dw  0
+seed     dw  0
+
+; For Elapsed Time
+tickcount      dw  0
+elapsed_secs   dw  0
+elapsed_mins   dw  0
+oldtimer       dd  0
+
+; Game Flags
+Pi_flag        dw  0
+game_running   db  1            ; 1 = running, 0 = stopped
+superman_Mode  db  0
+pause_flag     db  0
+timer_over     db  0
+
+; Page Number 0  -> Actual Game loop
+; Page Number 1  -> Pause Screen
+; Page Number 2  -> Game Won Screen
+; Page Number 3  -> Main Menu (Starting Screen)
+
+; ARRAYS for the GRIDS
+;{
+maze1 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+      db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1
+      db 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1
+      db 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1
+      db 1, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+	  db 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1
+      db 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1
+      db 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0
+      db 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+
+start_row1   dw  18    
+start_col1   dw  58
+;___________________________________________________________________	 
+maze2 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+      db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 2
+      db 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1
+      db 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1
+      db 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1
+      db 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1
+      db 1, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1
+      db 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1
+      db 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1
+      db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	 
+start_row2   dw  7
+start_col2   dw  20
+;___________________________________________________________________
+maze3 
+     db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+     db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+     db 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1
+     db 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1
+     db 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1
+     db 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1
+     db 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1
+     db 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1
+     db 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1
+     db 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0
+     db 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1
+     db 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1
+     db 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1
+     db 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1
+     db 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 1
+     db 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 1
+     db 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1
+     db 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1
+     db 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1
+     db 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+
+start_row3   dw  9
+start_col3   dw  58
+;___________________________________________________________________
+maze4 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1
+	  db 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1
+	  db 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1
+	  db 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1
+	  db 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0
+	  db 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+
+start_row4   dw  18
+start_col4   dw  58
+;___________________________________________________________________
+maze5 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1
+	  db 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1
+	  db 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1
+	  db 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1
+	  db 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1
+	  db 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1
+	  db 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1
+	  db 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1
+	  db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	   
+start_row5   dw  5
+start_col5   dw  20
+;___________________________________________________________________
+maze6 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1
+	  db 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1
+	  db 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1
+	  db 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1
+	  db 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1
+	  db 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1
+	  db 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1
+	  db 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1
+	  db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1
+	  db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1
+  
+start_row6   dw  1
+start_col6   dw  22
+;___________________________________________________________________
+maze7 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1
+	  db 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1
+	  db 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2
+      db 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1
+      db 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1
+      db 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1
+      db 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1
+      db 1, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+      db 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1
+      db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1
+      db 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1
+      db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1
+      db 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1
+	  db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	
+start_row7   dw  18
+start_col7   dw  26
+;___________________________________________________________________
+maze8 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      db 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+      db 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1	
+      db 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1
+      db 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 2
+      db 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1
+      db 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1
+      db 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1
+      db 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1
+      db 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1
+      db 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1
+      db 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1
+      db 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1
+      db 1, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1
+      db 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1
+      db 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1
+      db 1, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1
+      db 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1
+      db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	
+start_row8   dw  18
+start_col8   dw  22 
+;___________________________________________________________________
+maze9  db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+       db 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1
+       db 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1
+       db 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1
+       db 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1
+       db 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1
+       db 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1
+       db 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1
+       db 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1
+       db 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1
+       db 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1	
+       db 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1
+       db 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1
+       db 1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1
+       db 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 1
+       db 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1
+       db 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1
+       db 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+       db 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1
+       db 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	  
+start_row9   dw  18
+start_col9   dw  58
+;___________________________________________________________________
+maze10 db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+       db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1
+       db 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1
+       db 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1
+       db 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1
+       db 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1
+       db 1, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1
+       db 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1
+       db 1, 0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1
+       db 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1
+       db 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1
+       db 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1
+       db 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1
+       db 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1
+       db 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1
+       db 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1
+       db 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1
+       db 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1
+       db 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1
+       db 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1
+
+start_row10   dw  17
+start_col10   dw  40
+;}___________________________________________________________________
+ClearScreen:
+;{
+    mov ah, 0x06        ; Scroll up function
+    mov al, 0           ; Clear the entire screen (scroll all lines)
+    mov bh, 0x07        
+    mov cx, 0
+    mov dx, 0x184F      ; (row 24, column 79)
+    int 10h             
+    ret
+;}______________________________________________________
+timer:
+;{
+    push ax
+	
+	cmp byte [timer_over], 1
+	je skip_update
+	
+	cmp word [sp_mode_timer], -1
+	je off_sp
+	jmp skip_off_sp
+	off_sp:
+	mov ah, 13h
+    mov al, 1
+    mov bl, 0x00              ; White text with Red Background
+	mov dx, 0x0F02
+    mov cx, 10
+	push cs
+	pop es	
+	mov bp, To_remove2
+    int 10h
+	mov dx, 0x1102
+    mov cx, 5
+	push cs
+	pop es	
+	mov bp, To_remove1
+    int 10h
+	
+	mov ah, 0x02           
+    mov bh, 0                         ; Page number (0)
+    mov dh, [current_row]             ; Row number
+    mov dl, [current_col]             ; Column number
+    int 10h 
+	
+	mov byte [superman_Mode], 0
+	
+	skip_off_sp:
+	call Draw_Sp_mode_timer
+	cmp byte [pause_flag], 1
+	je display_time1
+	
+    inc word [tickcount]
+    cmp word [tickcount], 18
+    jne skip_update
+
+    mov word [tickcount], 0
+    inc word [elapsed_secs]
+	cmp byte [superman_Mode], 1
+	je sp_time
+	jmp skipsp
+	sp_time:
+	dec word [sp_mode_timer]
+	
+	skipsp:
+    cmp word [elapsed_secs], 60
+    jne display_time1
+    
+    mov word [elapsed_secs], 0
+    inc word [elapsed_mins]
+	mov byte [timer_over], 1
+	
+    display_time1:
+    call Print_Elapsed_Time
+
+    skip_update:
+    mov al, 0x20
+    out 0x20, al
+
+    pop ax
+    iret
+;}_______________________________________________________
+Game_Start:
+;{
+    xor ax, ax
+	mov es, ax
+	mov ax, [es:8*4]
+	mov [oldtimer], ax
+	mov ax, [es:8*4+2]
+	mov [oldtimer + 2], ax
+	cli
+	mov word [es:8*4], timer
+	mov word [es:8*4+2], cs
+	sti
+	
+	call Draw_Guide
+	
+    reset_si:	
+	mov si, 0
+  infinite_loop:
+    cmp byte [timer_over], 1
+	je game_over
+
+    jmp st
+	draw_key:
+    call Spawn_keys1
+	call Spawn_keys2
+	call Spawn_weapons
+	call Spawn_Enemies
+	jmp reset_si
+	st:
+	inc si
+	
+	cmp si, 7
+	je draw_key
+	
+	call Draw_Scoreboard
+    ;_____________
+    mov ah, 00h
+	int 16h
+	
+	; Compare Escape(Pause) Key
+	cmp ah, 0x01
+	jne skip
+	call Pause_game
+	
+	skip:
+	; Compare with Up Key
+	cmp al, 0x77
+	je cmp_up
+	
+	; Compare with down Key
+	cmp al, 73h
+	je cmp_down
+	
+	; Compare with Left Key
+	cmp al, 61h
+	je cmp_left
+	
+	; Compare with Right Key
+	cmp al, 64h
+	je cmp_right
+	
+	; Compare for Superman mode 
+	cmp word [sp_mode_count], 0
+	je infinite_loop
+	cmp al, 20h                     ; Scan code of space bar
+    je space_bar_pressed
+	
+	jmp infinite_loop
+	
+	;____
+	cmp_up:
+	call move_up
+	cmp word [Pi_flag], 1
+	je game_won
+	jmp infinite_loop
+	
+	cmp_down:
+	call move_down
+	cmp word [Pi_flag], 1
+	je game_won
+	jmp infinite_loop
+	
+	cmp_left:
+	call move_left
+	cmp word [Pi_flag], 1
+	je game_won
+	jmp infinite_loop
+	
+	cmp_right:
+	call move_right
+	cmp word [Pi_flag], 1
+	je game_won
+	jmp infinite_loop
+	
+	space_bar_pressed:
+    mov byte [superman_Mode], 1
+	dec word [sp_mode_count]
+    jmp infinite_loop
+	
+	game_won:
+	mov ax, 0
+	mov es, ax
+	mov ax, [oldtimer] 
+    mov bx, [oldtimer + 2] 
+    cli
+    mov [es:8*4], ax 
+    mov [es:8*4+2], bx
+    sti
+	
+	call Game_won_Screen
+	jmp e_game
+	
+	game_over:
+	mov ax, 0
+	mov es, ax
+	mov ax, [oldtimer] 
+    mov bx, [oldtimer + 2] 
+    cli
+    mov [es:8*4], ax 
+    mov [es:8*4+2], bx
+    sti
+	call Game_Over_Screen
+	
+	e_game:
+	ret
+;}_____________________________________________________
+move_up: 
+;{
+    mov ax, [current_row]
+    sub ax, 1 
+    cmp ax, 0xFFFF             ; Checking Top Boundary
+    je skip_mu
+    
+    ; Updating Cursor Position
+    mov ah, 02h               
+    sub dh, 1               
+    mov bh, 0                
+    int 10h                  
+	
+	; Extracting the char at cursor position
+    mov ah, 08h    
+    mov bh, 0   
+    int 10h 
+	
+	cmp al, 227                ; Check if reached Pi
+	je pi_found_up
+	
+    cmp al, 178	               ; Check if the cell to its up is a wall 
+    je skip_up
+	
+	cmp al, 216                ; Check if reached Enemy
+	je enemy_found_up
+	
+	cmp al, 0x3F               ; Check if reached Key
+	je key1_found_up
+	
+	cmp al, 244                ; Check if reached Key
+	je key2_found_up
+	
+	cmp al, 192                ; Check if reached weapon
+	je weapon_found_up
+	
+	jmp update_up
+	
+	pi_found_up:
+	mov word [Pi_flag], 1
+	jmp update_up
+	
+	enemy_found_up:
+	cmp byte [superman_Mode], 1
+	je update_up
+	mov ax, [score]
+    sub ax, 10
+    js set_zero_up
+    mov [score], ax
+    jmp update_up
+	
+	set_zero_up:
+    mov word [score], 0
+    jmp update_up
+	
+	key1_found_up:
+	add word [score], 8
+	jmp update_up
+	
+	key2_found_up:
+	add word [score], 5
+	jmp update_up
+	
+	weapon_found_up:
+	add word [score], 3
+	
+	update_up:
+	; Resetting Cursor Position
+	mov ah, 02h               
+    add dh, 1     
+    mov bh, 0   
+    int 10h 
+	
+	; Updating Position	
+    call Erase_Player
+    dec word [current_row]          
+    call Draw_Player
+    jmp skip_mu
+	
+    skip_up:
+	mov ah, 02h               
+    add dh, 1     
+    mov bh, 0   
+    int 10h 
+	
+	skip_mu:
+	ret
+;}_____________________________________________________
+move_down:
+;{
+    mov ax, [current_row]       
+	add ax, 1
+    cmp ax, 20                 ; Checking Bottom Boundary
+    je skip_md               
+	
+	; Updating Cursor Position
+    mov ah, 02h                 
+    add dh, 1                                   
+    mov bh, 0                  
+    int 10h   
+	
+	; Extracting the char at cursor position
+    mov ah, 08h
+    mov bh, 0
+    int 10h                    
+    
+	cmp al, 227                ; Check if reached Pi
+	je pi_found_down
+	
+    cmp al, 178	               ; Check if the cell to its down is a wall 
+    je skip_down
+	
+	cmp al, 216                ; Check if reached Enemy
+	je enemy_found_down
+	
+	cmp al, 0x3F               ; Check if reached Key
+	je key1_found_down
+	
+	cmp al, 244                ; Check if reached Key
+	je key2_found_down
+	
+	cmp al, 192                ; Check if reached weapon
+	je weapon_found_down
+	
+	jmp update_down
+	
+	pi_found_down:
+	mov word [Pi_flag], 1
+	jmp update_down
+	
+	enemy_found_down:
+	cmp byte [superman_Mode], 1
+	je update_down
+	mov ax, [score]
+    sub ax, 10
+    js set_zero_down
+    mov [score], ax
+    jmp update_down
+	
+	set_zero_down:
+    mov word [score], 0
+    jmp update_down
+	
+	key1_found_down:
+	add word [score], 8
+	jmp update_down
+	
+	key2_found_down:
+	add word [score], 5
+	jmp update_down
+	
+	weapon_found_down:
+	add word [score], 3
+	
+	update_down:
+	; Resetting Cursor Position
+	mov ah, 02h                
+    sub dh, 1                                 
+    mov bh, 0                 
+    int 10h   
+	
+	; Updating Position	
+    call Erase_Player           
+    inc word [current_row]      
+    call Draw_Player
+	jmp skip_md
+	
+    skip_down:
+	mov ah, 02h                
+    sub dh, 1                                 
+    mov bh, 0                 
+    int 10h 
+	
+	skip_md:
+    ret
+;}_____________________________________________________
+move_left:
+;{
+    mov ax, [current_col]  
+    sub ax, 2	                
+    cmp ax, 20                   ; Check Left Boundary
+    je skip_ml                 
+
+	; Updating Cursor Position
+    mov ah, 02h                 
+    sub	dl, 2                                   
+    mov bh, 0                  
+    int 10h  
+	
+	; Extracting the char at cursor position
+	mov ah, 08h
+    mov bh, 0
+    int 10h                     
+    
+	cmp al, 227                ; Check if reached Pi
+	je pi_found_left
+	
+    cmp al, 178	               ; Check if the cell to its left is a wall 
+    je skip_left
+	
+	cmp al, 216                ; Check if reached Enemy
+	je enemy_found_left
+	
+	cmp al, 0x3F               ; Check if reached Key
+	je key1_found_left
+	
+	cmp al, 244                ; Check if reached Key
+	je key2_found_left
+	
+	cmp al, 192                ; Check if reached weapon
+	je weapon_found_left
+	
+	jmp update_left
+	
+	pi_found_left:
+	mov word [Pi_flag], 1
+	jmp update_left
+	
+	enemy_found_left:
+	cmp byte [superman_Mode], 1
+	je update_left
+	mov ax, [score]
+    sub ax, 10
+    js set_zero_left
+    mov [score], ax
+    jmp update_left
+	
+	set_zero_left:
+    mov word [score], 0
+    jmp update_left
+	
+	key1_found_left:
+	add word [score], 8
+	jmp update_left
+	
+	key2_found_left:
+	add word [score], 5
+	jmp update_left
+	
+	weapon_found_left:
+	add word [score], 3
+	
+	update_left:
+	; Resetting Cursor Position
+	mov ah, 02h               
+    add dl, 2                                  
+    mov bh, 0                 
+    int 10h   
+	
+	; Updating Position
+    call Erase_Player               
+    sub word [current_col], 2          
+    call Draw_Player
+	jmp skip_ml
+	
+    skip_left:
+	mov ah, 02h               
+    add dl, 2                                  
+    mov bh, 0                 
+    int 10h
+	
+	skip_ml:
+    ret
+;}_____________________________________________________
+move_right:
+;{
+    mov ax, [current_col]
+    add ax, 2                    
+    cmp ax, 60                   ; Checking Right Boundary
+    je skip_mr               
+	
+	; Updating Cursor Position
+	mov ah, 02h
+    add	dl, 2
+    mov bh, 0
+    int 10h  
+	
+	; Extracting the char at cursor position
+	mov ah, 08h
+    mov bh, 0
+    int 10h                     
+    
+    cmp al, 227                ; Check if reached Pi
+	je pi_found_right
+	
+    cmp al, 178	               ; Check if the cell to its down is a wall 
+    je skip_right
+	
+	cmp al, 216                ; Check if reached Enemy
+	je enemy_found_right
+	
+	cmp al, 0x3F               ; Check if reached Key
+	je key1_found_right
+	
+	cmp al, 244                ; Check if reached Key
+	je key2_found_right
+	
+	cmp al, 192                ; Check if reached weapon
+	je weapon_found_right
+	
+	jmp update_right
+	
+	pi_found_right:
+	mov word [Pi_flag], 1
+	jmp update_right
+	
+	enemy_found_right:
+	cmp byte [superman_Mode], 1
+	je update_right
+	mov ax, [score]
+    sub ax, 10
+    js set_zero_right
+    mov [score], ax
+    jmp update_right
+	
+	set_zero_right:
+    mov word [score], 0
+    jmp update_right
+	
+	key1_found_right:
+	add word [score], 8
+	jmp update_right
+	
+	key2_found_right:
+	add word [score], 5
+	jmp update_right
+	
+	weapon_found_right:
+	add word [score], 3
+	
+	update_right:
+	; Resetting Cursor Position
+	mov ah, 02h
+    sub dl, 2
+    mov bh, 0
+    int 10h
+
+    ; Updating Position
+    call Erase_Player
+    add word [current_col], 2
+    call Draw_Player
+	jmp skip_mr
+	
+    skip_right:
+	mov ah, 02h                  
+    sub dl, 2
+    mov bh, 0	
+    int 10h
+	
+	skip_mr:
+    ret
+;}_____________________________________________________
+Erase_Player: ;Done
+;{
+    mov ah, 09h         
+    mov al, ' '         
+    mov bl, 07h         
+    mov cx, 2           
+    int 10h
+	
+	ret
+;}_____________________________________________________
+Draw_Player: ;Done
+;{
+    ; Set cursor position based on row (dh) and column (dl)
+    mov ah, 0x02         ; Service to set cursor position
+    mov bh, 0            ; Page number (0)
+	mov dh, [current_row]
+	mov dl, [current_col]
+    int 10h
+
+    ; Draw the character '@' at the current position
+    mov ah, 09h          ; Print character
+    mov al, 0x02          ; Character for player
+    mov bl, 0Eh          ; Yellow color
+    mov cx, 2
+    int 10h
+	
+    ret
+;}______________________________________________________
+Draw_Sp_mode_timer:
+;{
+    pusha
+	
+	cmp byte [superman_Mode], 1
+	jne skip_draw_sp
+	
+	mov ah, 13h
+    mov al, 1
+    mov bl, 0x4F           ; White text with Red Background
+	mov dx, 0x0F02
+    mov cx, 10
+	push cs
+	pop es
+	mov bp, sp_msg2
+    int 10h
+	
+	mov word ax, [sp_mode_timer]
+	mov bx, 10
+    xor dx, dx
+    div bx                    ; AX / 10 -> AL=quotient (tens), AH=remainder (units)
+
+    add al, '0'               ; Convert tens to ASCII
+	mov ah, dl
+    add ah, '0'               ; Convert units to ASCII
+	
+	mov byte [sp_timerPrint + 3], al       ; Tens place of minutes
+    mov byte [sp_timerPrint + 4], ah       ; Units place of minutes
+	
+	mov ah, 13h
+    mov al, 1
+    mov bl, 0x4F              ; White text with Red Background
+	mov dx, 0x1102
+    mov cx, 5
+	push cs
+	pop es	
+	mov bp, sp_timerPrint
+    int 10h
+	
+	skip_draw_sp:
+	popa
+	ret
+;}______________________________________________________
+background:  ;Done
+;{
+    ; 0013h Video Mode 
+    ; 320x200 Graphics mode
+    mov ax, 00h
+    mov al, 13h
+    int 10h
+    mov ah, 0ch
+
+    ;Printing Ground
+    mov cx, 0 ; Column
+    mov dx, 130 ; Row
+	; The floor is drawn from row 130 to 200
+    floorloop:
+    mov al, 4
+    int 10h
+    add cx, 1
+    cmp cx, 320
+    jne floorloop
+    mov cx, 0
+    add dx, 1
+    cmp dx, 200
+    jne floorloop
+
+    ;Printing Sky
+    mov cx, 0
+    mov dx, 0
+	; The sky is drawn from row 0 to 130
+	skyloop:
+	mov al, 7
+	int 10h
+	add cx, 1
+	cmp cx, 320
+	jne skyloop
+	mov cx, 0
+	add dx, 1
+	cmp dx, 130
+	jne skyloop
+	
+	ret
+;}______________________________________________________
+Game_won_Screen:
+;{
+    pusha
+	
+	; Setting Page Number 
+	mov ah, 05h
+	mov al, 2
+	int 10h
+	
+	call background
+	
+	mov ah, 0x13 
+	mov al, 1 
+	mov bh, 2 
+	mov bl, 0x0F 
+	mov dx, 0xAE04   
+    mov cx, 15
+	push cs
+	pop es 
+	mov bp, game_name
+	int 0x10
+	
+	mov dx, 0x020B  
+	mov cx, 18
+    mov bl, 0x0E	
+	push cs 
+	pop es  
+	mov bp, won_message  
+	int 0x10 
+	
+	mov dx, 0x050E 
+	mov cx, 7
+	mov bl, 0x0F 
+	push cs 
+	pop es
+	mov bp, score_message
+	int 0x10
+	
+	mov dx, 0x0516 
+	mov cx, 4  
+	push cs 
+	pop es
+	mov bp, score_buffer
+	int 0x10
+	
+	mov dx, 0x070A 
+	mov cx, 14  
+	push cs 
+	pop es
+	mov bp, time_message
+	int 0x10
+	
+	mov dx, 0x0719 
+	mov cx, 5  
+	push cs 
+	pop es
+	mov bp, time_str
+	int 0x10
+	
+	mov dx, 0x0B0A
+	mov cx, 20
+	push cs
+	pop es
+	mov bp, menu1
+	int 0x10
+	
+	mov dx, 0x0D09
+	mov cx, 22
+	push cs
+	pop es
+	mov bp, menu2
+	int 0x10
+	
+	lp_wonScr:
+	mov ah, 00h
+	int 16h
+	
+	cmp al, 0x1B
+	je cred
+	
+	cmp al, 0x0D
+	je restart_ge
+	
+	jmp lp_wonScr
+	
+	cred:
+	call Credits_Screen
+	jmp skip_gw
+	
+	restart_ge:
+	call Restart_Game
+	
+	skip_gw:
+	popa
+	ret
+;}______________________________________________________
+Game_Over_Screen:
+;{
+    call background
+	
+	mov ah, 0x13
+	mov al, 1
+	mov bh, 2
+	mov bl, 0x0F
+	mov dx, 0x070D
+    mov cx, 12
+	push cs
+	pop es
+	mov bp, game_over_msg
+	int 0x10
+	
+	ret
+;}______________________________________________________
+Credits_Screen:
+;{
+    ; Setting Page Number 
+	mov ah, 05h
+	mov al, 4
+	int 10h
+	
+	;call background
+	; 0013h Video Mode 
+    ; 320x200 Graphics mode
+    mov ax, 00h
+    mov al, 13h
+    int 10h
+    mov ah, 0ch
+	
+	;Printing Ground
+    mov cx, 0 ; Column
+    mov dx, 0 ; Row
+    loop_cred_bg:
+    mov al, 0x07
+    int 10h
+    add cx, 1
+    cmp cx, 320
+    jne loop_cred_bg
+    mov cx, 0
+    add dx, 1
+    cmp dx, 200
+    jne loop_cred_bg
+	
+	mov ah, 0x13 
+	mov al, 1 
+	mov bh, 4 
+	mov bl, 0x0F 
+	mov dx, 0x0310   
+    mov cx, 8
+	push cs
+	pop es 
+	mov bp, credits_msg
+	int 0x10
+	
+	mov bl, 0x0E 
+	mov dx, 0x070A 
+	mov cx, 18
+	push cs 
+	pop es  
+	mov bp, credits_msg1 
+	int 0x10
+	
+	mov dx, 0x0A0E  
+	mov cx, 11 
+	push cs 
+	pop es  
+	mov bp, Dev1_name  
+	int 0x10
+	
+	mov dx, 0x0D0E
+	mov cx, 12 
+	push cs 
+	pop es  
+	mov bp, Dev2_name  
+	int 0x10 
+	
+	ret
+;}______________________________________________________
+Draw_Scoreboard:
+;{
+    pusha
+	
+    mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F           ; White text with Red Background
+	mov dx, 0x0502
+    mov cx, 8
+	push cs
+	pop es	
+	mov bp, score_message
+    int 10h
+	
+	call convert_score_to_ascii
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F           ; White text with Red Background
+	mov dx, 0x050C
+    mov cx, 4
+	push cs
+	pop es	
+	mov bp, score_buffer
+    int 10h
+	
+	; Resetting Cursor Position
+	mov ah, 0x02         
+    mov bh, 0              ; Page number (0)
+	mov dh, [current_row]
+	mov dl, [current_col]
+    int 10h
+	
+	popa
+	ret
+	
+	convert_score_to_ascii:
+    pusha                   ; Save all registers
+	mov si, 3
+    xor cx, cx              ; Clear CX to use as a digit counter
+    mov bx, 10              ; Set divisor to 10 for decimal conversion
+	mov ax, [score]         ; Load the score from memory into AX
+
+convert_loop:
+    xor dx, dx              ; Clear DX for division (DX:AX)
+    div bx                  ; Divide AX by 10, quotient in AX, remainder in DX
+    add dl, '0'             ; Convert remainder to ASCII ('0' = 48)
+    mov [score_buffer + si], dl            ; Store the ASCII character in the buffer
+    dec si                  ; Move to the next position in the buffer
+    inc cx                  ; Increment digit counter
+	cmp cx, 3
+    jne convert_loop        ; Repeat if not zero
+
+    popa
+	ret
+;}_______________________________________________________
+Print_Elapsed_Time: ; Done
+;{
+    pusha
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F           ; White text with Red Background
+	mov dx, 0x0702
+    mov cx, 14
+	push cs
+	pop es	
+	mov bp, time_message
+    int 10h
+	
+	display_time:
+    ; Load and convert elapsed_mins to ASCII, storing the result in time_str
+    mov ax, [elapsed_mins]
+    call ConvertToAscii
+    mov byte [time_str + 0], al       ; Tens place of minutes
+    mov byte [time_str + 1], ah       ; Units place of minutes
+
+    ; Load and convert elapsed_secs to ASCII, storing the result in time_str
+    mov ax, [elapsed_secs]
+    call ConvertToAscii
+    mov [time_str + 3], al       ; Tens place of seconds
+    mov [time_str + 4], ah       ; Units place of seconds
+	
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F           ; White text with Red Background
+	mov dx, 0x0902
+    mov cx, 5
+	push cs
+	pop es	
+	mov bp, time_str
+    int 10h
+	
+	; Resetting Cursor Position
+	mov ah, 0x02         
+    mov bh, 0              ; Page number (0)
+	mov dh, [current_row]
+	mov dl, [current_col]
+    int 10h
+	
+	
+	popa
+	ret
+	
+	ConvertToAscii:
+    mov bx, 10                ; Divisor for decimal conversion
+    xor dx, dx
+    div bx                    ; AX / 10 -> AL=quotient (tens), AH=remainder (units)
+
+    add al, '0'               ; Convert tens to ASCII
+	mov ah, dl
+    add ah, '0'               ; Convert units to ASCII
+    ret
+;}_______________________________________________________
+Spawn_Enemies: ; Done
+;{
+    pusha
+	
+	mov ah, 2Ch         ;"Get System Time"
+    int 21h     
+    ; After the interrupt, DL = hundredths of a second
+    mov [seed], dl		; seed
+	
+	mov ax, [key_rowSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dh, [key_row + bx]
+	
+	mov ax, [key_colSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dl, [key_col + bx]
+	
+	mov ah, 0x02         ; Service to set cursor position
+    mov bh, 0            ; Page number (0)
+    int 10h
+	
+	; Extracting char at the position we generated Randomly
+	mov ah, 08h
+	mov bh, 0
+	int 10h
+	
+	; Checking if it is wall at that position
+	cmp al, 178
+	je skip_enemy
+	
+	; Checking if there is a key at that position
+	cmp al, 0x3F
+	je skip_enemy
+	
+	; Checking if there is a key at that position
+	cmp al, 244 
+	je skip_enemy
+	
+	; Checking if there is a weapon at that position
+	cmp al, 192 
+	je skip_enemy
+	
+	; Checking if there is player at that position
+	cmp al, 0x02
+	je skip_enemy
+	
+	; Checking if there is already enemy at that position
+	cmp al, 216
+	je skip_enemy
+	
+
+    ; Drawing Enemy at current Cursor Position
+    mov ah, 09h           
+    mov al, 216          ; Character for Enemy
+    mov bl, 02h          ; Green color
+    mov cx, 2
+    int 10h
+	
+	skip_enemy:
+	; Restoring Cursor Position for Current Player
+	mov ah, 0x02            ; Service to set cursor position
+	mov byte dh, [current_row]
+	mov byte dl, [current_col]
+    mov bh, 0               ; Page number (0)
+    int 10h
+	
+	popa
+    ret
+;}______________________________________________________
+Spawn_keys1: ;Done
+;{
+	pusha
+	
+	mov ah, 2Ch         ;"Get System Time"
+    int 21h     
+    ; After the interrupt, DL = hundredths of a second
+    mov [seed], dl		; seed
+	
+	mov ax, [key_rowSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dh, [key_row + bx]
+	
+	mov ax, [key_colSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dl, [key_col + bx]
+	
+	mov ah, 0x02         ; Service to set cursor position
+    mov bh, 0            ; Page number (0)
+    int 10h
+	
+	; Extracting char at the position we generated Randomly
+	mov ah, 08h
+	mov bh, 0
+	int 10h
+	
+	; Checking if it is wall at that position
+	cmp al, 178
+	je skip_key1
+	
+	; Checking if there is already a key at that position
+	cmp al, 0x3F
+	je skip_key1
+	
+	; Checking if there is already a key at that position
+	cmp al, 244
+	je skip_key1
+	
+	; Checking if there is a weapon at that position
+	cmp al, 192
+	je skip_key1
+	
+	; Checking if there is player at that position
+	cmp al, 0x02
+	je skip_key1
+	
+	; Checking if there is an enemy at that position
+	cmp al, 216
+	je skip_key1
+	
+    ; Drawing Key at current Cursor Position
+    mov ah, 09h           
+    mov al, 0x3F          ; Character for Key
+    mov bl, 0Bh           ; Blue color
+    mov cx, 2
+    int 10h
+	
+	
+	skip_key1:
+	; Restoring Cursor Position for Current Player
+	mov ah, 0x02            ; Service to set cursor position
+	mov byte dh, [current_row]
+	mov byte dl, [current_col]
+    mov bh, 0               ; Page number (0)
+    int 10h
+	
+	popa
+    ret
+;}_____________________________________________________
+Spawn_keys2: ;Done
+;{
+	pusha
+	
+	mov ah, 2Ch         ;"Get System Time"
+    int 21h     
+    ; After the interrupt, DL = hundredths of a second
+    mov [seed], dl		; seed
+	
+	mov ax, [key_rowSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dh, [key_row + bx]
+	
+	mov ax, [key_colSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dl, [key_col + bx]
+	
+	mov ah, 0x02         ; Service to set cursor position
+    mov bh, 0            ; Page number (0)
+    int 10h
+	
+	; Extracting char at the position we generated Randomly
+	mov ah, 08h
+	mov bh, 0
+	int 10h
+	
+	; Checking if it is wall at that position
+	cmp al, 178
+	je skip_key2
+	
+	; Checking if there is already a key at that position
+	cmp al, 0x3F
+	je skip_key2
+	
+	; Checking if there is already a key at that position
+	cmp al, 244
+	je skip_key2
+	
+	; Checking if there a weapon at that position
+	cmp al, 192
+	je skip_key2
+	
+	; Checking if there is player at that position
+	cmp al, 0x02
+	je skip_key2
+	
+	; Checking if there is an enemy at that position
+	cmp al, 216
+	je skip_key2
+	
+
+    ; Drawing Key at current Cursor Position
+    mov ah, 09h           
+    mov al, 244          ; Character for Key
+    mov bl, 0Dh          ; Light Magenta color
+    mov cx, 2
+    int 10h
+	
+	
+	skip_key2:
+	; Restoring Cursor Position for Current Player
+	mov ah, 0x02            ; Service to set cursor position
+	mov byte dh, [current_row]
+	mov byte dl, [current_col]
+    mov bh, 0               ; Page number (0)
+    int 10h
+	
+	popa
+    ret
+;}_____________________________________________________
+Spawn_weapons: ; Done
+;{
+	pusha
+	
+	mov ah, 2Ch         ;"Get System Time"
+    int 21h     
+    ; After the interrupt, DL = hundredths of a second
+    mov [seed], dl		; seed
+	
+	mov ax, [key_rowSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dh, [key_row + bx]
+	
+	mov ax, [key_colSize]
+	push ax
+	call Generate_RandNum
+	pop ax
+	mov bx, [randNum]
+	mov dl, [key_col + bx]
+	
+	mov ah, 0x02         ; Service to set cursor position
+    mov bh, 0            ; Page number (0)
+    int 10h
+	
+	; Extracting char at the position we generated Randomly
+	mov ah, 08h
+	mov bh, 0
+	int 10h
+	
+	; Checking if it is wall at that position
+	cmp al, 178
+	je skip_weapons
+	
+	; Checking if there is a key at that position
+	cmp al, 0x3F
+	je skip_weapons
+	
+	; Checking if there is a key at that position
+	cmp al, 244
+	je skip_weapons
+	
+	; Checking if there is already a weapon at that position
+	cmp al, 192
+	je skip_weapons
+	
+	; Checking if there is player at that position
+	cmp al, 0x02
+	je skip_weapons
+	
+	; Checking if there is an enemy at that position
+	cmp al, 216
+	je skip_weapons
+	
+
+    ; Drawing Key at current Cursor Position
+    mov ah, 09h           
+    mov al, 192          ; Character for weapon
+    mov bl, 0Eh          ; Magenta color
+    mov cx, 2
+    int 10h
+	
+	skip_weapons:
+	; Restoring Cursor Position for Current Player
+	mov ah, 0x02            ; Service to set cursor position
+	mov byte dh, [current_row]
+	mov byte dl, [current_col]
+    mov bh, 0               ; Page number (0)
+    int 10h
+	
+	popa
+    ret
+;}_____________________________________________________
+Generate_RandNum:
+;{
+    push bp
+    mov bp, sp
+    push bx
+	push cx
+	push dx
+	push es
+
+    ;XOR Shift Random no. Generator
+	mov ax, [seed]    
+	mov cx, 7	                  ; Shift amount for 1st operation
+	mov dx, ax	                  ; value to be shifted
+	
+	lA:
+	shl dx, 1
+	loop lA
+	xor ax, dx
+	
+	mov cx, 9	                  ; Shift amount for 2nd operation
+	mov dx, ax	                  ; value to be shifted
+	lB:
+	shr dx, 1
+	loop lB
+	xor ax, dx
+	
+	mov cx, 8	                  ; Shift amount for 3rd operation
+	mov dx, ax	                  ; value to be shifted
+	lC:
+	shl dx, 1
+	loop lC
+	xor ax, dx
+	
+	; ax has random value
+	mov [seed], ax 	              ; update seed
+	mov ah, 0		              ; reduce the value.
+	div byte [bp + 4]	          ; compress into the range. 
+	mov byte [randNum], ah		  ; store in al.
+	
+	
+	pop es
+	pop dx
+	pop cx
+	pop bx
+	pop bp
+	ret
+	
+;}_____________________________________________________
+Draw_Guide: ; Done
+;{
+    pusha
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 01001111b          
+	mov dx, 0x0441         ; Row 4 Col 65
+    mov cx, 7
+	push cs
+	pop es	
+	mov bp, enemy_msg
+    int 10h
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 10001010b           
+	mov dx, 0x0641         ; Row 6 Col 65
+    mov cx, 2
+	push cs
+	pop es	
+	mov bp, guide_msg1
+    int 10h
+	
+    mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F
+	mov dx, 0x0645
+    mov cx, 5
+	push cs
+	pop es	
+	mov bp, guide_msg1 + 2
+    int 10h
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 00111111b           
+	mov dx, 0x0841
+    mov cx, 6
+	push cs
+	pop es	
+	mov bp, keys_msg
+    int 10h
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 10001011b
+	mov dx, 0x0A41
+    mov cx, 2
+	push cs
+	pop es	
+	mov bp, guide_msg2
+    int 10h
+	
+    mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F
+	mov dx, 0x0A45         
+    mov cx, 4
+	push cs
+	pop es	
+	mov bp, guide_msg2 + 2
+    int 10h
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 10001101b
+	mov dx, 0x0C41         
+    mov cx, 2
+	push cs
+	pop es	
+	mov bp, guide_msg4
+    int 10h
+	
+    mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 0x4F           
+	mov dx, 0x0C45         
+    mov cx, 4
+	push cs
+	pop es	
+	mov bp, guide_msg4 + 2
+    int 10h
+	
+	mov ah, 13h            ; Print String
+    mov al, 1          
+    mov bl, 01101111b
+	mov dx, 0x0E41         
+    mov cx, 9
+	push cs
+	pop es	
+	mov bp, weapons_msg
+    int 10h
+	
+	mov ah, 13h            
+    mov al, 1          
+    mov bl, 10001110b
+	mov dx, 0x1041         
+    mov cx, 2
+	push cs
+	pop es	
+	mov bp, guide_msg3
+    int 10h
+	
+    mov ah, 13h            
+    mov al, 1          
+    mov bl, 0x4F           
+	mov dx, 0x1045         
+    mov cx, 4
+	push cs
+	pop es	
+	mov bp, guide_msg3 + 2
+    int 10h
+	
+	popa
+	ret
+;}_____________________________________________________
+Draw_Maze:  ;Done
+;{   
+    pusha
+	
+	mov ah, 2Ch         ;"Get System Time"
+    int 21h     
+    ; After the interrupt, DL = hundredths of a second
+    mov [seed], dl		; seed
+	
+	mov word ax, [TOTAL_MAZES]
+	push ax
+    call Generate_RandNum
+    pop ax
+	
+    cmp word[randNum], 0
+	je draw_m1
+	
+    cmp word[randNum], 1
+	je draw_m2
+	
+	cmp word[randNum], 2
+	je draw_m3
+	
+	cmp word[randNum], 3
+	je draw_m4
+	
+	cmp word[randNum], 4
+	je draw_m5
+	
+	cmp word[randNum], 5
+	je draw_m6
+	
+	cmp word[randNum], 6
+	je draw_m7
+	
+	cmp word[randNum], 7
+	je draw_m8
+	
+	cmp word[randNum], 8
+	je draw_m9
+	
+	cmp word[randNum], 9
+	je draw_m10
+	
+	draw_m1:
+	call Draw_Maze_1
+	jmp ep
+	
+	draw_m2:
+	call Draw_Maze_2
+	jmp ep
+	
+	draw_m3:
+	call Draw_Maze_3
+	jmp ep
+	
+	draw_m4:
+	call Draw_Maze_4
+	jmp ep
+	
+	draw_m5:
+	call Draw_Maze_5
+	jmp ep
+	
+	draw_m6:
+	call Draw_Maze_6
+	jmp ep
+	
+	draw_m7:
+	call Draw_Maze_7
+	jmp ep
+	
+	draw_m8:
+	call Draw_Maze_8
+	jmp ep
+	
+	draw_m9:
+	call Draw_Maze_9
+	jmp ep
+	
+	draw_m10:
+	call Draw_Maze_10
+	jmp ep
+	
+	ep:
+	popa
+	ret	
+;}
+Draw_Maze_1:  ;Done
+;{
+	mov word ax, [start_row1]
+	mov word [current_row], ax
+	mov word ax, [start_col1]
+	mov word [current_col], ax
+    mov di, maze1
+	push di
+    call Draw_Individual_Maze
+	pop di
+	ret
+;}
+Draw_Maze_2:  ; Done
+;{
+	mov word ax, [start_row2]
+	mov word [current_row], ax
+	mov word ax, [start_col2]
+	mov word [current_col], ax
+    mov di, maze2
+	push di
+    call Draw_Individual_Maze
+	pop di
+	ret
+;}
+Draw_Maze_3:  ; Done
+;{
+	mov word ax, [start_row3]
+	mov word [current_row], ax
+	mov word ax, [start_col3]
+	mov word [current_col], ax
+    mov di, maze3
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Maze_4:  ; Done
+;{
+	mov word ax, [start_row4]
+	mov word [current_row], ax
+	mov word ax, [start_col4]
+	mov word [current_col], ax
+    mov di, maze4
+	push di
+    call Draw_Individual_Maze
+	pop di
+	ret
+;}
+Draw_Maze_5:   ; Done
+;{
+	mov word ax, [start_row5]
+	mov word [current_row], ax
+	mov word ax, [start_col5]
+	mov word [current_col], ax
+    mov di, maze5
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Maze_6:  ; Done
+;{
+	mov word ax, [start_row6]
+	mov word [current_row], ax
+	mov word ax, [start_col6]
+	mov word [current_col], ax
+    mov di, maze6
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Maze_7:  ; Done
+;{
+	mov word ax, [start_row7]
+	mov word [current_row], ax
+	mov word ax, [start_col7]
+	mov word [current_col], ax
+    mov di, maze7
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Maze_8:
+;{
+	mov word ax, [start_row8]
+	mov word [current_row], ax
+	mov word ax, [start_col8]
+	mov word [current_col], ax
+    mov di, maze8
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Maze_9:
+;{
+	mov word ax, [start_row9]
+	mov word [current_row], ax
+	mov word ax, [start_col9]
+	mov word [current_col], ax
+    mov di, maze9
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Maze_10:  ; Done
+;{
+	mov word ax, [start_row10]
+	mov word [current_row], ax
+	mov word ax, [start_col10]
+	mov word [current_col], ax
+    mov di, maze10
+	push di
+    call Draw_Individual_Maze 
+	pop di
+	ret
+;}
+Draw_Individual_Maze: ; Done
+;{
+    push bp
+	mov bp, sp
+	
+	mov di, [bp + 4]
+    mov dh, 0               ; Row counter
+    mov dl, 0               ; Column counter	
+	
+Reset_Column:
+    ; Resetting Column counter for new row
+    mov dl, 20              ; Reset Column counter for the new row
+
+ColumnLoop:
+    ; Set cursor position based on row (dh) and column (dl)
+    mov ah, 0x02            ; Service to set cursor position
+    mov bh, 0               ; Page number (0)
+    mov dh, dh              ; Row number
+    mov dl, dl              ; Column number
+    int 10h                 ; Set the cursor position
+
+    ; Get maze cell value from the current maze (pointed by di)
+    mov al, [di]            ; Load the current cell value from the maze
+
+    cmp al, 1
+    je draw_wall            ; If the value is 1, draw a wall
+    cmp al, 0
+    je draw_path            ; If the value is 0, draw a path
+    cmp al, 2
+    je draw_Pi              ; If the value is 2, draw Pi
+
+    jmp Skip_Draw           ; Otherwise, skip drawing the cell
+
+draw_path:
+    mov ah, 09h             ; BIOS service to print character
+    mov al, ' '             ; Space character for path
+    mov bl, 07h             ; Attribute for white text on black background
+    mov cx, 2               ; Print 2 characters wide
+    int 10h                 ; Call BIOS interrupt to print
+
+    jmp Skip_Draw           ; Skip further drawing
+
+draw_wall:
+    mov ah, 09h             ; BIOS service to print character
+    mov al, 178             ; ASCII character for wall (filled block)
+    mov bl, 04h             ; Attribute for red color
+    mov cx, 2               ; Print 2 characters wide
+    int 10h                 ; Call BIOS interrupt to print
+
+    jmp Skip_Draw           ; Skip further drawing
+
+draw_Pi:
+    mov ah, 09h             ; BIOS service to print character
+    mov al, 227             ; Pi symbol (ASCII code for Pi)
+    mov bl, 0x0E            ; Attribute for yellow color
+    mov cx, 1               ; Print 1 character wide
+    int 10h                 ; Call BIOS interrupt to print
+
+Skip_Draw:
+    ; Moving to next cell
+    add dl, 2               ; Move to next column (increment by 2 for spacing)
+    inc di                  ; Move to next maze cell
+
+    ; Check if we reached the end of the row (GRID_SIZE * 2 cells in the row)
+    mov cl, dl
+    sub cl, 20
+    cmp cl, (GRID_SIZE * 2)
+    jl ColumnLoop           ; If not, continue looping through columns
+
+    inc dh                  ; Move to the next row
+    cmp dh, 20     ; Check if we've processed all cells
+    jl Reset_Column         ; If not, reset column and continue drawing
+	
+	mov ah, 13h
+    mov al, 1
+    mov bh, 0	
+    mov bl, 0x07
+	mov dx, 0x1704	
+	push cs
+	pop es
+	mov bp, manual
+	mov cx, 61
+    int 10h
+	
+	mov dx, 0x1604
+	push cs
+	pop es
+	mov bp, manual1
+	mov cx, 19
+    int 10h
+	
+	mov bl, 0x4F
+	mov dx, 0x0D02
+	push cs
+	pop es
+	mov bp, sp_msg1
+	mov cx, 14
+    int 10h
+	
+	pop bp
+    ret
+;}
+delay_oneSecond:  ;Done
+;{
+    push bx
+	
+    ; Delay loop for 1 second (approximate)
+    mov bx, 0xFFFF
+  delay_loop:
+    dec bx
+    jnz delay_loop   
+
+    pop bx
+	ret
+;}_____________________________________________________
+Draw_MainMenu:   ; Done
+;{
+    pusha
+	
+	mov ah, 05h
+	mov al, 03h
+	int 10h
+	
+	call background
+	
+	mov ah, 0x13         
+    mov al, 1 
+	mov bh, 0  
+	mov bl, 0x0F 
+	mov dx, 0xAE04 
+	mov cx, 15 
+	push cs 
+	pop es
+	mov bp, game_name   
+	int 0x10
+	mov ah, 0x13         
+    mov al, 1
+	mov bl, 0x0F
+	mov dx, 0x0A09
+	mov cx, 20 
+	push cs 
+	pop es 
+	mov bp, menu 
+	int 0x10 
+	
+	
+	mainmenu_loop:
+	mov ah, 00h
+	int 16h
+	
+	cmp al, 0x0D
+	je update_to_GamePage
+	
+	jmp mainmenu_loop
+	
+	update_to_GamePage:
+	mov ah, 05h
+	mov al, 00h
+	int 10h
+	
+	; Resetting to Text Mode
+	mov ah, 00h
+	mov al, 03h
+	int 10h
+	
+	popa
+    ret
+;}_____________________________________________________
+Draw_PauseScreen: ;Done
+;{
+    pusha
+	
+	mov ah, 0x06        ; Scroll up function
+    mov al, 0           ; Clear the entire screen (scroll all lines)
+    mov bh, 7Fh
+    mov cx, 0           ; Start at top-left corner (row 0, column 0)
+    mov dx, 0x184F      ; End at bottom-right corner (row 24, column 79)
+    int 10h
+	
+	mov ah, 13h            ; Print String
+    mov al, 1
+    mov bh, 1	
+    mov bl, 11000000b
+	mov dx, 0x0C20
+	push cs
+	pop es
+	mov bp, pause_msg
+	mov cx, 14
+    int 10h
+	
+    popa
+    ret
+;}_____________________________________________________
+Pause_game:
+;{
+    pusha
+	
+	mov byte [pause_flag], 1
+	
+    mov ah, 05h
+    mov al, 01h         ; Pause Screen Page
+    int 10h
+	
+	call Draw_PauseScreen
+	
+    loop1:
+    mov ah, 00h
+    int 16h
+
+    cmp ah, 0x01
+    je resume
+    jmp loop1
+
+    resume:
+	mov byte [pause_flag], 0
+	
+    mov ah, 05h
+    mov al, 00h         ; Game Screen Page
+    int 10h
+	
+    popa
+    ret
+;}_____________________________________________________
+Restart_Game:
+;{
+    ;Resetting timer Values
+	mov word [tickcount], 0
+	mov word [elapsed_mins], 0
+	mov word [elapsed_secs], 0
+	mov dword [oldtimer], 0
+	
+	;Resetting Game Flags
+	mov word [Pi_flag], 0
+	mov byte [superman_Mode], 0
+	mov byte [game_running], 1
+	mov byte [pause_flag], 0
+	mov byte [timer_over], 0
+	
+	mov word [score], 0
+	mov word [sp_mode_count], 1
+	mov word [sp_mode_timer], 10
+	
+	call ClearScreen
+	call Draw_MainMenu     
+    call Draw_Maze
+	call Draw_Player
+	
+	call Game_Start
+	
+	ret
+;}______________________________________________________
+
+Start:
+    call ClearScreen
+	call Draw_MainMenu     
+    call Draw_Maze
+	call Draw_Player
+	
+	call Game_Start
+	
+	mov ah, 0x1
+	int 21h
+	xor al, al
+	
+    mov ax, 0x4c00
+    int 21h
